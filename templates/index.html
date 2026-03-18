@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>MagicalEye AI</title>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Segoe UI';
+            background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+            color: white;
+            text-align: center;
+        }
+
+        h1 {
+            margin-top: 20px;
+        }
+
+        .card {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            margin: 20px auto;
+            border-radius: 15px;
+            width: 60%;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+
+        button {
+            padding: 10px 20px;
+            background: #00c6ff;
+            border: none;
+            color: white;
+            cursor: pointer;
+            border-radius: 8px;
+        }
+
+        button:hover {
+            background: #0072ff;
+        }
+
+        img {
+            width: 100%;
+            border-radius: 10px;
+        }
+
+        video {
+            border-radius: 10px;
+        }
+
+        .ok {
+            color: #00ff9c;
+            font-weight: bold;
+        }
+
+        .notok {
+            color: #ff4c4c;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>🔮 MagicalEye AI Inspection</h1>
+
+<!-- Upload Section -->
+<div class="card">
+    <h2>📤 Upload Image</h2>
+
+    <form method="POST" enctype="multipart/form-data">
+        <input type="file" name="image" required>
+        <br><br>
+        <button type="submit">Run Inspection</button>
+    </form>
+</div>
+
+<!-- Show Upload Result -->
+{% if result_image %}
+<div class="card">
+    <h2>📷 Detection Result</h2>
+    <img src="{{ result_image }}">
+
+    <h3>Status:
+        <span class="{{ 'ok' if status=='OK' else 'notok' }}">
+            {{ status }}
+        </span>
+    </h3>
+
+    <p>Defects Found: {{ count }}</p>
+    <p>Confidence: {{ confidence * 100 }}%</p>
+</div>
+{% endif %}
+
+<!-- Live Camera Section -->
+<div class="card">
+    <h2>🎥 Live Camera Detection</h2>
+
+    <video id="video" width="400" autoplay></video>
+    <br><br>
+    <button onclick="startCamera()">Start Camera</button>
+
+    <h3>Result</h3>
+    <img id="output" width="400">
+
+    <p>Status: <span id="status"></span></p>
+    <p>Defects: <span id="count"></span></p>
+    <p>Confidence: <span id="confidence"></span></p>
+</div>
+
+<!-- JavaScript -->
+<script>
+let video = document.getElementById("video");
+let output = document.getElementById("output");
+
+function startCamera() {
+    navigator.mediaDevices.getUserMedia({ video: true })
+        .then(stream => {
+            video.srcObject = stream;
+            video.play();
+
+            // wait until video loads
+            video.onloadedmetadata = () => {
+                detectFrame();
+            };
+        })
+        .catch(err => {
+            console.error(err);
+            alert("Camera access denied!");
+        });
+}
+
+function detectFrame() {
+
+    if (video.readyState !== 4) {
+        requestAnimationFrame(detectFrame);
+        return;
+    }
+
+    let canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    let ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0);
+
+    let image = canvas.toDataURL("image/jpeg");
+
+    fetch("/detect_frame", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ image: image })
+    })
+    .then(res => res.json())
+    .then(data => {
+
+        output.src = data.image;
+        document.getElementById("status").innerText = data.status;
+        document.getElementById("count").innerText = data.count;
+        document.getElementById("confidence").innerText =
+            (data.confidence * 100).toFixed(1) + "%";
+
+        setTimeout(detectFrame, 700); // slower = stable
+    })
+    .catch(err => {
+        console.error("Error:", err);
+        setTimeout(detectFrame, 1000);
+    });
+}
+</script>
+
+</body>
+</html>
